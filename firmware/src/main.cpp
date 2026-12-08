@@ -58,11 +58,6 @@ static void blink(uint8_t n) {
 }
 
 static void ledService() {
-  // No WiFi: solid on, until the connection is back.
-  if (WiFi.status() != WL_CONNECTED) {
-    if (!ledOn) setLed(true);
-    return;
-  }
   uint32_t now = millis();
   if (ledOn) {
     if (now - ledChangedAt >= LED_ON_MS) {
@@ -82,9 +77,23 @@ static uint16_t readAdc() {
   return sum / OVERSAMPLE;
 }
 
+// Runs in the sampler task, not loop(), so it keeps printing while an upload blocks loop().
+static void linkReport() {
+  static uint32_t last = 0;
+  if (millis() - last < LINK_REPORT_MS) return;
+  last = millis();
+  if (WiFi.status() == WL_CONNECTED) {
+    Serial.printf("Link: rssi=%d dBm ch=%d ap=%s tx=%.1f dBm\n", (int)WiFi.RSSI(), (int)WiFi.channel(),
+                  WiFi.BSSIDstr().c_str(), (int)WiFi.getTxPower() / 4.0);
+  } else {
+    Serial.printf("Link: down (status %d)\n", (int)WiFi.status());
+  }
+}
+
 static void samplerTask(void*) {
   uint32_t next = millis();
   for (;;) {
+    linkReport();
     uint32_t now = millis();
     if ((int32_t)(now - next) >= 0) {
       next += SAMPLE_INTERVAL_MS;  // fixed cadence, no drift
@@ -169,6 +178,7 @@ static size_t sendChunk(size_t limit) {
 
   uint32_t started = millis();
   WiFiClientSecure client;
+  client.setHandshakeTimeout(HTTP_TIMEOUT_MS / 1000);  // seconds; the default is 120 and blocks the uploader
   if (strlen(ROOT_CA) > 0) {
     client.setCACert(ROOT_CA);
   } else {
@@ -178,6 +188,7 @@ static size_t sendChunk(size_t limit) {
 
   HTTPClient http;
   http.setTimeout(HTTP_TIMEOUT_MS);
+  http.setConnectTimeout(HTTP_TIMEOUT_MS);  // TCP connect only; the default is just 5 s
   if (!http.begin(client, INGEST_URL)) {
     Serial.println("HTTP: begin failed");
     return 0;

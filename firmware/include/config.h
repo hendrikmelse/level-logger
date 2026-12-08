@@ -22,9 +22,12 @@
 #define LED_ON_MS 50
 #define LED_OFF_MS 50
 
-// While WiFi is down the LED stays solid on, and a new connection attempt starts this often.
+// While WiFi is down a new connection attempt starts this often.
 #define WIFI_RETRY_MS 20000UL
 #define HTTP_TIMEOUT_MS 15000UL
+
+// How often to print a `Link:` line (RSSI, channel, AP, TX power) for finding a spot with a good signal.
+#define LINK_REPORT_MS 2000UL
 
 // Some Super Mini boards cannot associate at full TX power (antenna design). Comment out if yours is fine.
 #define LOW_TX_POWER 1

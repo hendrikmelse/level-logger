@@ -37,11 +37,11 @@ Old readings keep the calibration that was in force when they were taken. The C3
 - **Upload cadence.** About once a minute it uploads what was buffered when the upload began; readings taken during the upload wait for the next one. A batch is deleted from the buffer only after a 2xx (or a 400, which would never succeed). A lost response means the batch is stored twice (known limit, see CLAUDE.md).
 - **WiFi.** Connects at power-up. Auto-reconnect is on, plus a fresh attempt every `WIFI_RETRY_MS` while down. NTP is restarted on every (re)connect.
 - **Clock.** The TLS certificate check needs the date, so uploads are skipped until NTP has set the clock (`Upload skipped: clock not set yet`). If NTP is blocked on the network, the device never uploads.
-- **LED** (external, active-high, `LED_PIN` = GPIO10; not GPIO8 = on-board LED, not GPIO9 = BOOT strapping pin): solid on = no WiFi; one short blink per reading; two short blinks after a successful upload.
+- **LED** (external, active-high, `LED_PIN` = GPIO10; not GPIO8 = on-board LED, not GPIO9 = BOOT strapping pin): one short blink per reading; two short blinks after a successful upload.
 
 ## Reading the serial monitor
 
-`pio device monitor` shows `adc=… buffered=…` each second, and at boot `last reset: <reason>` (a `BROWNOUT` or `PANIC` means the board is resetting). About once a minute a `Status:` line gives uptime, WiFi state, RSSI, clock state and buffered count, then `POST n readings -> 200 {...} (… ms)`. Run it with `python -m platformio` if `pio` is not on your PATH.
+`pio device monitor` shows `adc=… buffered=…` each second, and at boot `last reset: <reason>` (a `BROWNOUT` or `PANIC` means the board is resetting). Every `LINK_REPORT_MS` (2 s) a `Link:` line gives RSSI, channel, AP and TX power, for finding a spot with a good signal (above about -70 dBm is comfortable; around -78 or worse is marginal). About once a minute a `Status:` line gives uptime, WiFi state, RSSI, clock state and buffered count, then `POST n readings -> 200 {...} (… ms)`. Run it with `python -m platformio` if `pio` is not on your PATH.
 
 ## Tuning
 
