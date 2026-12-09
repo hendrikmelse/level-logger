@@ -13,4 +13,9 @@ describe("toPlotData", () => {
     expect(d[0]).toEqual([0, 60, 120, 600]);
     expect(d[1]).toEqual([1, 2, null, 3]);
   });
+
+  it("does not treat a few missing seconds as an outage", () => {
+    const d = toPlotData({ bucketSeconds: 1, t: [0, 5], avg: [1, 2], min: [1, 2], max: [1, 2] });
+    expect(d[0]).toEqual([0, 5]);
+  });
 });

@@ -1,0 +1,89 @@
+import { describe, expect, it } from "vitest";
+import { fetchWindow, formatDuration, MIN_SPAN, MIN_Y_SPAN, pan, rangeFor, Y_INCREMENTS, yLabels, viewOf, yRange, zoomAt } from "./view";
+
+describe("zooming and panning", () => {
+  it("keeps the anchor in place when zooming", () => {
+    expect(zoomAt({ from: 0, to: 1000 }, 250, 0.5)).toEqual({ from: 125, to: 625 });
+  });
+
+  it("does not zoom in past the minimum span", () => {
+    const v = zoomAt({ from: 0, to: 100 }, 50, 0.01);
+    expect(v.to - v.from).toBe(MIN_SPAN);
+  });
+
+  it("shifts both ends when panning", () => {
+    expect(pan({ from: 100, to: 200 }, -30)).toEqual({ from: 70, to: 170 });
+  });
+
+  it("follows the present once a view reaches it", () => {
+    expect(rangeFor({ from: 9000, to: 9998 }, 10_000, 0.1)).toEqual({ kind: "live", seconds: 998, ahead: 0 });
+    expect(rangeFor({ from: 1000, to: 2000 }, 10_000, 0.1)).toEqual({ kind: "fixed", from: 1000, to: 2000 });
+  });
+
+  it("gives a preset its length of history, with the room ahead added to it", () => {
+    expect(viewOf({ kind: "preset", seconds: 900 }, 20_000, 0.1)).toEqual({ from: 19_100, to: 20_100 });
+  });
+
+  it("leaves the present where it is when zooming about it", () => {
+    const before = viewOf({ kind: "live", seconds: 60, ahead: 0.1 }, 1000);
+    const after = rangeFor(zoomAt(before, 1000, 1.01), 1000, 0.1);
+    expect(after).toMatchObject({ kind: "live" });
+    if (after.kind !== "live") return;
+    expect(after.seconds).toBeCloseTo(60.6);
+    expect(after.ahead).toBeCloseTo(0.1);
+  });
+
+  it("lets a live view run a limited way past the present", () => {
+    expect(rangeFor({ from: 9050, to: 10_050 }, 10_000, 0.1)).toEqual({ kind: "live", seconds: 1000, ahead: 0.05 });
+    expect(rangeFor({ from: 9500, to: 10_500 }, 10_000, 0.1)).toEqual({ kind: "live", seconds: 1000, ahead: 0.1 });
+    expect(viewOf({ kind: "live", seconds: 1000, ahead: 0.1 }, 20_000)).toEqual({ from: 19_100, to: 20_100 });
+  });
+});
+
+describe("fetchWindow", () => {
+  it("adds a span on each side at the same detail", () => {
+    expect(fetchWindow({ from: 5000, to: 6000 }, 100_000)).toEqual({ from: 4000, to: 7000, maxPoints: 2400 });
+  });
+
+  it("asks for nothing in the future", () => {
+    expect(fetchWindow({ from: 5000, to: 6000 }, 6000)).toEqual({ from: 4000, to: 6000, maxPoints: 1600 });
+  });
+});
+
+describe("yRange", () => {
+  it("does not magnify a nearly flat level", () => {
+    const [low, high] = yRange(38.4, 38.6);
+    expect(high - low).toBeCloseTo(MIN_Y_SPAN);
+    expect((low + high) / 2).toBeCloseTo(38.5);
+  });
+
+  it("does not go below zero for non-negative data", () => {
+    expect(yRange(0.1, 0.2)).toEqual([0, MIN_Y_SPAN]);
+  });
+});
+
+describe("formatDuration", () => {
+  it("uses the two largest units and drops a zero", () => {
+    expect([45 * 60, 3600, 26_040, 86_400, 2 * 86_400 + 5 * 3600, 30 * 86_400].map(formatDuration)).toEqual([
+      "45m",
+      "1h",
+      "7h 14m",
+      "24h",
+      "2d 5h",
+      "30d",
+    ]);
+  });
+});
+
+describe("y axis labels", () => {
+  it("steps in ones, twos and fives, never quarters", () => {
+    expect(Y_INCREMENTS).toEqual(expect.arrayContaining([0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10]));
+    expect(Y_INCREMENTS).not.toContain(0.25);
+  });
+
+  it("gives every label the decimals the increment needs", () => {
+    expect(yLabels([37.8, 38, 38.2], 0.2)).toEqual(["37.8", "38.0", "38.2"]);
+    expect(yLabels([38, 38.05], 0.05)).toEqual(["38.00", "38.05"]);
+    expect(yLabels([0, 10], 10)).toEqual(["0", "10"]);
+  });
+});

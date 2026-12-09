@@ -15,9 +15,11 @@ export function toPlotData(s: ChartSeries): PlotData {
     out[2].push(min);
     out[3].push(max);
   };
+  // With one-second buckets a reading or two may land late, which is not an outage.
+  const gap = Math.max(s.bucketSeconds * 2.5, 10);
   s.t.forEach((t, i) => {
     const prev = s.t[i - 1];
-    if (prev !== undefined && t - prev > s.bucketSeconds * 2.5) push(prev + s.bucketSeconds, null, null, null);
+    if (prev !== undefined && t - prev > gap) push(prev + s.bucketSeconds, null, null, null);
     push(t, s.avg[i]!, s.min[i]!, s.max[i]!);
   });
   return out;
