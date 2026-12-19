@@ -21,6 +21,8 @@ export const calibrations = pgTable(
       .notNull()
       .references(() => devices.id),
     effectiveFrom: timestamp({ withTimezone: true }).notNull(),
+    /** "linear" or "reciprocal" (`inches = a + b / raw`); the four numbers below are two points on that curve. */
+    kind: text().notNull().default("linear"),
     adc1: doublePrecision().notNull(),
     inches1: doublePrecision().notNull(),
     adc2: doublePrecision().notNull(),

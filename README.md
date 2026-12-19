@@ -46,9 +46,21 @@ npm run device -- create "Sump pit"
 npm run device -- rotate-key 1
 npm run device -- calibrations 1
 npm run device -- calibrate 1 210 4 640 20 --from 2026-11-01T09:00 --note "new sensor"
+npm run device -- calibrate-reciprocal 1 20.916 -4915.548 --from 2018-08-08T08:00Z --note "old Arduino"
 ```
 
-`calibrate <id> <adc1> <inches1> <adc2> <inches2>` adds a two-point linear calibration that applies from `--from` (default: now) until the next one. A new device starts with a placeholder calibration (0-1023 mapped to 0-40 inches) so the pages work before the sensor is measured. On the server, run the same commands through the image (see deploy/README.md).
+`calibrate <id> <adc1> <inches1> <adc2> <inches2>` adds a two-point linear calibration that applies from `--from` (default: now) until the next one. A new device starts with a placeholder calibration (0-1023 mapped to 0-40 inches) so the pages work before the sensor is measured. `calibrate-reciprocal <id> <a> <b>` adds a curve `inches = a + b / raw` instead (the old Arduino sensor's shape); it is stored as two points on that curve, with a `kind` of `reciprocal`. On the server, run the same commands through the image (see deploy/README.md).
+
+### Importing the old Arduino's logs
+
+The old logger wrote `MM-DD-YY.TXT` files to an SD card (lines like `22:03:35 1.10`: local standard time, UTC-8, and a height in inches). `import-old` converts those heights back to the raw ADC values they came from (inverting the sketch's formula, see `firmware/old/Level_Sensor.ino`) and stores them as ordinary readings:
+
+```bash
+npm run import-old -w @level-logger/api -- parse <dir with the files> old-readings.csv   # writes timestamp,adc lines and prints a report
+npm run import-old -w @level-logger/api -- load old-readings.csv --device 1               # stores them, skipping anything at or after the device's earliest reading
+```
+
+`load` runs as one transaction and is safe to repeat. The conversion is exact up to a raw value of about 700 (13.9 in); above that the log's two decimals can be one raw count off. The old logger only wrote a line when the level moved by 0.2 in or more, or after 60 quiet seconds, so the imported history is sparse. The calibration that goes with it must be added separately (`calibrate-reciprocal`, as above).
 
 ## Ingest API
 

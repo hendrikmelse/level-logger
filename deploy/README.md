@@ -54,6 +54,25 @@ docker compose run --rm --no-deps api node apps/api/dist/device.js calibrate 1 2
 
 Other commands: `list`, `rotate-key <id>`, `calibrations <id>` (see the README). Put the API key in the device's firmware only; it is stored hashed and cannot be recovered, only rotated.
 
+## Importing the old Arduino logs
+
+Done once (see the README, "Importing the old Arduino's logs", for what the files are). The SD card files are on the owner's machine, so parse them there and send the CSV up; do the load on the server through the image, which has `import-old.js`. The load is one transaction and takes a few minutes:
+
+```bash
+# on the owner's machine
+npm run import-old -w @level-logger/api -- parse <folder with the copied files> old-readings.csv && gzip old-readings.csv
+scp old-readings.csv.gz deploy@<server>:
+
+# on the server (needs an image that includes import-old, i.e. deployed after the reciprocal calibration change)
+cd /srv/level-logger && export IMAGE="$(cat current-image)"
+gunzip old-readings.csv.gz
+docker compose run --rm --no-deps -v "$PWD/old-readings.csv:/data/old.csv:ro" api node apps/api/dist/import-old.js load /data/old.csv --device 1
+docker compose run --rm --no-deps api node apps/api/dist/device.js calibrate-reciprocal 1 20.916 -4915.548 --from 2018-08-08T08:00Z --note "old Arduino, 10-bit"
+docker compose run --rm --no-deps api node apps/api/dist/device.js calibrate 1 0 0 1023 40 --from 2026-11-12T04:42Z --note "ESP32-C3 placeholder (12-bit; needs real points)"
+```
+
+Take a dump first (`/srv/postgres/backup.sh`, or a `pg_dump` of `level_logger`). The calibration starts a little before the first reading, because a chart bucket converts with the calibration in force at its start.
+
 ## Operating
 
 - **Caddyfile edits:** `/srv/caddy/Caddyfile` is bind-mounted into the container as a single file, so edit it in place (`cat new > Caddyfile`, or an editor that keeps the inode). Replacing it with `mv` leaves the container reading the old file. Validate before reloading.

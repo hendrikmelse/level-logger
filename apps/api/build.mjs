@@ -12,6 +12,7 @@ await build({
     server: "src/server.ts",
     migrate: "src/db/migrate.ts",
     device: "src/db/device-cli.ts",
+    "import-old": "src/db/import-old.ts",
   },
   bundle: true,
   platform: "node",

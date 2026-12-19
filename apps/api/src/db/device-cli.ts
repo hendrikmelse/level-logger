@@ -1,6 +1,7 @@
 // Manages devices and their calibrations. Run from the repo root with `npm run device -- <command>`,
 // or on the server with `node apps/api/dist/device.js <command>` (see deploy/README.md).
 import { eq } from "drizzle-orm";
+import { reciprocalConstants, reciprocalCalibration } from "@level-logger/shared";
 import { addCalibration, calibrationHistory, createDevice, rotateApiKey } from "../devices.js";
 import { db, sql } from "./client.js";
 import { devices } from "./schema.js";
@@ -13,7 +14,10 @@ const usage = `Usage:
   device calibrate <id> <adc1> <inches1> <adc2> <inches2> [--from <ISO date/time>] [--note <text>]
       Adds a calibration: two raw readings and the height in inches measured at each. It applies from
       --from (default: now) until the next calibration. Earlier calibrations are never changed, so
-      data recorded before --from keeps converting the way it did.`;
+      data recorded before --from keeps converting the way it did.
+  device calibrate-reciprocal <id> <a> <b> [--from <ISO date/time>] [--note <text>]
+      Same, for a curve of the form inches = a + b / raw (the old Arduino sensor used a = 20.916,
+      b = -4915.548). Stored as two points on that curve.`;
 
 function fail(message: string): never {
   console.error(message);
@@ -75,6 +79,9 @@ async function main() {
         const c = p.calibration;
         console.log(
           `from ${p.effectiveFrom.toISOString()}: ${c.adc1} -> ${c.inches1} in, ${c.adc2} -> ${c.inches2} in` +
+            (c.kind === "reciprocal"
+              ? ` [reciprocal: inches = ${reciprocalConstants(c).a} + ${reciprocalConstants(c).b} / raw]`
+              : "") +
             (p.note ? `  (${p.note})` : ""),
         );
       }
@@ -97,6 +104,24 @@ async function main() {
           adc2: number(args[3], "adc2"),
           inches2: number(args[4], "inches2"),
         },
+        effectiveFrom,
+        note,
+      );
+      console.log(`Calibration added; it applies from ${effectiveFrom.toISOString()}.`);
+      break;
+    }
+    case "calibrate-reciprocal": {
+      const from = option(args, "--from");
+      const note = option(args, "--note");
+      const effectiveFrom = from === undefined ? new Date() : new Date(from);
+      if (Number.isNaN(effectiveFrom.getTime())) fail("--from is not a valid date");
+      const deviceId = id(args[0]);
+      const [device] = await db.select().from(devices).where(eq(devices.id, deviceId));
+      if (!device) fail("No such device");
+      await addCalibration(
+        db,
+        deviceId,
+        reciprocalCalibration(number(args[1], "a"), number(args[2], "b")),
         effectiveFrom,
         note,
       );
