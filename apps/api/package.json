@@ -12,6 +12,7 @@
     "test": "vitest run",
     "build": "node build.mjs",
     "start": "node --env-file-if-exists=../../.env dist/server.js",
+    "import-old": "tsx --env-file-if-exists=../../.env src/db/import-old.ts",
     "dev:db": "tsx scripts/dev-db.ts",
     "db:seed-dev": "tsx --env-file-if-exists=../../.env src/db/seed-dev.ts"
   },

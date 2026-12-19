@@ -56,7 +56,7 @@ export async function calibrationHistory(db: Db, deviceId: number): Promise<Cali
     .orderBy(asc(calibrations.effectiveFrom));
   return rows.map((r) => ({
     effectiveFrom: r.effectiveFrom,
-    calibration: { adc1: r.adc1, inches1: r.inches1, adc2: r.adc2, inches2: r.inches2 },
+    calibration: { kind: r.kind === "reciprocal" ? "reciprocal" : "linear", adc1: r.adc1, inches1: r.inches1, adc2: r.adc2, inches2: r.inches2 },
     note: r.note,
   }));
 }
@@ -85,5 +85,7 @@ export async function addCalibration(
     .from(calibrations)
     .where(and(eq(calibrations.deviceId, deviceId), eq(calibrations.effectiveFrom, effectiveFrom)));
   if (clash.length > 0) throw new Error("This device already has a calibration starting at that moment");
-  await db.insert(calibrations).values({ deviceId, effectiveFrom, ...cal, note: note ?? null });
+  await db
+    .insert(calibrations)
+    .values({ deviceId, effectiveFrom, ...cal, kind: cal.kind ?? "linear", note: note ?? null });
 }

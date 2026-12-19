@@ -1,4 +1,4 @@
-import { desc, eq, sql } from "drizzle-orm";
+import { desc, eq, sql, type SQL } from "drizzle-orm";
 import { inchesFromAdc, isDecreasing, type ChartSeries, type CurrentLevel } from "@level-logger/shared";
 import { calibrationAt, calibrationHistory } from "./devices.js";
 import { devices, readings } from "./db/schema.js";
@@ -29,12 +29,13 @@ export async function currentLevel(db: Db, deviceId: number, now: Date): Promise
   };
 }
 
-type BucketRow = { t: string; n: string; sum: string; min: number; max: number };
+type BucketRow = { t: string; period: number; first: string; n: string; sum: string; min: number; max: number };
 
 /**
  * Levels between `from` and `to` in at most about `maxPoints` buckets. Short spans read the raw
  * readings; once the buckets would be a minute or wider the per-minute totals are used instead.
- * Each bucket is converted with the calibration in force at its start.
+ * A bucket that a new calibration starts inside is split there, so that every point is converted with
+ * the calibration its readings were taken under; the later part is placed at the moment of the change.
  */
 export async function chartSeries(
   db: Db,
@@ -50,27 +51,41 @@ export async function chartSeries(
   const useMinutes = wanted >= 60;
   const bucketSeconds = useMinutes ? Math.ceil(wanted / 60) * 60 : wanted;
 
+  const history = await calibrationHistory(db, deviceId);
+  // How many calibration changes a row is past: groups the two sides of a change separately.
+  const changes = history.slice(1).map((p) => p.effectiveFrom.toISOString());
+  const period = (column: SQL) =>
+    changes.length === 0
+      ? sql`0`
+      : sql.join(
+          changes.map((at) => sql`(${column} >= ${at}::timestamptz)::int`),
+          sql` + `,
+        );
+
   const result = useMinutes
     ? await db.execute<BucketRow>(sql`
         select floor(extract(epoch from bucket) / ${bucketSeconds})::bigint * ${bucketSeconds} as t,
+               ${period(sql`bucket`)} as period, min(extract(epoch from bucket)) as first,
                sum(n) as n, sum(sum_adc) as sum, min(min_adc) as min, max(max_adc) as max
         from readings_minute
         where device_id = ${deviceId} and bucket >= ${from.toISOString()} and bucket < ${to.toISOString()}
-        group by 1 order by 1`)
+        group by 1, 2 order by 1, 2`)
     : await db.execute<BucketRow>(sql`
         select floor(extract(epoch from ts) / ${bucketSeconds})::bigint * ${bucketSeconds} as t,
+               ${period(sql`ts`)} as period, min(extract(epoch from ts)) as first,
                count(*) as n, sum(adc) as sum, min(adc) as min, max(adc) as max
         from readings
         where device_id = ${deviceId} and ts >= ${from.toISOString()} and ts < ${to.toISOString()}
-        group by 1 order by 1`);
+        group by 1, 2 order by 1, 2`);
   // postgres-js returns the rows as an array, PGlite wraps them in { rows }.
   const rows: BucketRow[] = Array.isArray(result) ? result : (result as { rows: BucketRow[] }).rows;
 
-  const history = await calibrationHistory(db, deviceId);
   const series: ChartSeries = { bucketSeconds, t: [], avg: [], min: [], max: [] };
   for (const r of rows) {
-    const t = Number(r.t);
-    const cal = calibrationAt(history, new Date(t * 1000));
+    const changedAt = history[Number(r.period)]?.effectiveFrom.getTime() ?? 0;
+    const t = Math.max(Number(r.t), Math.floor(changedAt / 1000));
+    // The first reading (or minute) of the group says which calibration the whole group is under.
+    const cal = calibrationAt(history, new Date(Number(r.first) * 1000));
     const lo = inchesFromAdc(Number(r.min), cal);
     const hi = inchesFromAdc(Number(r.max), cal);
     // A falling calibration turns the lowest raw reading into the highest level.
