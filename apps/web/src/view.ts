@@ -89,6 +89,22 @@ export function blocksFor(view: View, now: number): Block[] {
   });
 }
 
+/**
+ * The lowest level the y axis makes room for, given the averages in view. A sensor lifted out of the
+ * pit reads far below zero (thousands of inches), and fitting the axis to that would flatten
+ * everything else. Averages more than half the usual spread (plus 2 in) below the 5th percentile are
+ * left off the scale: the line still runs off the bottom edge, and the tooltip still gives the value.
+ * Only the low side is trimmed, since the sensor's range is bounded above.
+ */
+export function yFloor(averages: ArrayLike<number | null | undefined>): number {
+  const sorted = Array.from(averages)
+    .filter((v): v is number => v != null)
+    .sort((a, b) => a - b);
+  if (sorted.length === 0) return -Infinity;
+  const at = (q: number) => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))]!;
+  return at(0.05) - 0.5 * (at(0.95) - at(0.05)) - 2;
+}
+
 export function yRange(dataMin: number | null, dataMax: number | null): [number, number] {
   if (dataMin == null || dataMax == null) return [0, MIN_Y_SPAN];
   const span = Math.max((dataMax - dataMin) * 1.15, MIN_Y_SPAN);

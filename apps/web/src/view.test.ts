@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blocksFor, formatDuration, MIN_SPAN, MIN_Y_SPAN, pan, rangeFor, Y_INCREMENTS, yLabels, viewOf, yRange, zoomAt } from "./view";
+import { blocksFor, formatDuration, MIN_SPAN, MIN_Y_SPAN, pan, rangeFor, Y_INCREMENTS, yFloor, yLabels, viewOf, yRange, zoomAt } from "./view";
 
 describe("zooming and panning", () => {
   it("keeps the anchor in place when zooming", () => {
@@ -65,6 +65,23 @@ describe("yRange", () => {
 
   it("does not go below zero for non-negative data", () => {
     expect(yRange(0.1, 0.2)).toEqual([0, MIN_Y_SPAN]);
+  });
+});
+
+describe("yFloor", () => {
+  it("leaves sensor faults off the scale", () => {
+    const normal = Array.from({ length: 200 }, (_, i) => 1 + (i % 10) / 2);
+    const floor = yFloor([...normal, -13, -4000, -9800]);
+    expect(floor).toBeLessThan(1);
+    expect(floor).toBeGreaterThan(-5);
+  });
+
+  it("keeps a real dip in view", () => {
+    expect(yFloor([-3, -2, 0, 1, 2, 3, 4, 5])).toBeLessThanOrEqual(-3);
+  });
+
+  it("copes with nothing to go on", () => {
+    expect(yFloor([null, undefined])).toBe(-Infinity);
   });
 });
 

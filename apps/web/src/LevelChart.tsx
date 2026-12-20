@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import uPlot from "uplot";
 import type { ChartSeries } from "@level-logger/shared";
-import { toPlotData, isolatedPoints } from "./gaps";
+import { toPlotData, isolatedPoints, type PlotData } from "./gaps";
 import { drawPeriods, tickLabel, tickSpace, TIME_INCREMENTS } from "./timeAxis";
-import { pan, Y_INCREMENTS, yLabels, yRange, zoomAt, type View } from "./view";
+import { pan, Y_INCREMENTS, yFloor, yLabels, yRange, zoomAt, type View } from "./view";
 
 interface Props {
   series: ChartSeries;
@@ -141,7 +141,23 @@ export function LevelChart({ series, view, now, measured, onMaxAhead, onViewChan
         height: chartHeight(el.clientWidth),
         scales: {
           x: { time: true, range: () => [shown.current.from, shown.current.to] },
-          y: { range: (_u, min, max) => yRange(min, max) },
+          y: {
+            // uPlot's own min and max include any sensor fault, so they are worked out here instead,
+            // from the buckets that are not far below the rest.
+            range: (u) => {
+              const [, avg, lo, hi] = u.data as PlotData;
+              const floor = yFloor(avg);
+              let min = Infinity;
+              let max = -Infinity;
+              avg.forEach((a, i) => {
+                const t = u.data[0][i]!;
+                if (a == null || a < floor || t < shown.current.from || t > shown.current.to) return;
+                min = Math.min(min, Math.max(lo[i] ?? a, floor));
+                max = Math.max(max, hi[i] ?? a);
+              });
+              return min > max ? yRange(null, null) : yRange(min, max);
+            },
+          },
         },
         // Dragging pans (handled below), so uPlot's own drag selection is off.
         cursor: {
