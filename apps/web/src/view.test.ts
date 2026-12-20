@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fetchWindow, formatDuration, MIN_SPAN, MIN_Y_SPAN, pan, rangeFor, Y_INCREMENTS, yLabels, viewOf, yRange, zoomAt } from "./view";
+import { blocksFor, formatDuration, MIN_SPAN, MIN_Y_SPAN, pan, rangeFor, Y_INCREMENTS, yLabels, viewOf, yRange, zoomAt } from "./view";
 
 describe("zooming and panning", () => {
   it("keeps the anchor in place when zooming", () => {
@@ -40,13 +40,19 @@ describe("zooming and panning", () => {
   });
 });
 
-describe("fetchWindow", () => {
-  it("adds a span on each side at the same detail", () => {
-    expect(fetchWindow({ from: 5000, to: 6000 }, 100_000)).toEqual({ from: 4000, to: 7000, maxPoints: 2400 });
+describe("blocksFor", () => {
+  it("covers the view with a span on each side, in aligned blocks", () => {
+    // A day wants buckets of at most 140 s, so 120 s, in blocks of 96,000 s.
+    const blocks = blocksFor({ from: 1_000_000, to: 1_086_400 }, 10_000_000);
+    expect(blocks.every((b) => b.bucketSeconds === 120 && b.from % 96_000 === 0 && b.to - b.from === 96_000)).toBe(true);
+    expect(blocks[0]!.from).toBeLessThanOrEqual(913_600);
+    expect(blocks.at(-1)!.to).toBeGreaterThan(1_172_800);
   });
 
-  it("asks for nothing in the future", () => {
-    expect(fetchWindow({ from: 5000, to: 6000 }, 6000)).toEqual({ from: 4000, to: 6000, maxPoints: 1600 });
+  it("asks for the same blocks after a small pan, and for none wholly in the future", () => {
+    const view = { from: 1_000_000, to: 1_086_400 };
+    expect(blocksFor({ from: view.from + 600, to: view.to + 600 }, 10_000_000)).toEqual(blocksFor(view, 10_000_000));
+    expect(blocksFor(view, view.to).every((b) => b.from <= view.to)).toBe(true);
   });
 });
 

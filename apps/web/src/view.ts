@@ -16,7 +16,7 @@ export type Range =
   | ({ kind: "fixed" } & View);
 
 export const MIN_SPAN = 60;
-export const MAX_SPAN = 2 * 365 * 86_400;
+export const MAX_SPAN = 10 * 365 * 86_400;
 /** The y axis never covers less than this, so sensor noise on a still pit does not fill the chart. */
 export const MIN_Y_SPAN = 2;
 /** Buckets across the visible span. */
@@ -61,16 +61,32 @@ export function pan(view: View, seconds: number): View {
   return { from: view.from + seconds, to: view.to + seconds };
 }
 
+/** The bucket widths the chart uses. A short, fixed list, so that history fetched once fits many views. */
+const BUCKETS = [1, 2, 3, 5, 10, 15, 20, 30, 60, 120, 180, 300, 600, 1200, 1800, 3600, 7200, 10_800, 21_600, 43_200, 86_400, 172_800, 345_600];
+/** Buckets in one block of history. */
+export const BLOCK_BUCKETS = 800;
+
+/** A stretch of history to request: blocks are aligned to the clock, so panning asks for the same ones again. */
+export interface Block extends View {
+  bucketSeconds: number;
+}
+
 /**
- * What to request for a view: a span's width extra on each side (none in the future), so panning has
- * data to show at once, with the point count scaled to keep the same detail.
+ * The blocks to show a view with: enough to cover it with a span's width extra on each side (none in
+ * the future), so panning has data to show at once. The bucket is the widest on the list that still
+ * gives about `POINTS` across the view.
  */
-export function fetchWindow(view: View, now: number): View & { maxPoints: number } {
+export function blocksFor(view: View, now: number): Block[] {
   const span = view.to - view.from;
-  const from = Math.floor(view.from - span);
-  const to = Math.ceil(Math.min(now, view.to + span));
-  const end = Math.max(to, from + 1);
-  return { from, to: end, maxPoints: Math.min(5000, Math.max(10, Math.round((POINTS * (end - from)) / span))) };
+  const finest = (span / POINTS) * 1.3;
+  const bucketSeconds = BUCKETS.findLast((b) => b <= finest) ?? BUCKETS[0]!;
+  const length = bucketSeconds * BLOCK_BUCKETS;
+  const first = Math.max(0, Math.floor((view.from - span) / length));
+  const last = Math.max(first, Math.floor(Math.min(now, view.to + span) / length));
+  return Array.from({ length: last - first + 1 }, (_, i) => {
+    const from = (first + i) * length;
+    return { bucketSeconds, from, to: from + length };
+  });
 }
 
 export function yRange(dataMin: number | null, dataMax: number | null): [number, number] {

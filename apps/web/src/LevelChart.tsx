@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import uPlot from "uplot";
 import type { ChartSeries } from "@level-logger/shared";
-import { toPlotData } from "./gaps";
+import { toPlotData, isolatedPoints } from "./gaps";
 import { drawPeriods, tickLabel, tickSpace, TIME_INCREMENTS } from "./timeAxis";
 import { pan, Y_INCREMENTS, yLabels, yRange, zoomAt, type View } from "./view";
 
@@ -160,7 +160,17 @@ export function LevelChart({ series, view, now, measured, onMaxAhead, onViewChan
         legend: { show: false },
         series: [
           {},
-          { stroke: cssVar("--line"), width: 2, points: { show: false } },
+          {
+            stroke: cssVar("--line"),
+            width: 2,
+            points: {
+              // Only readings the line cannot reach.
+              show: true,
+              size: 5,
+              fill: cssVar("--line"),
+              filter: (u, seriesIdx) => isolatedPoints(u.data[seriesIdx]!),
+            },
+          },
           { stroke: "transparent", points: { show: false } },
           { stroke: "transparent", points: { show: false } },
         ],

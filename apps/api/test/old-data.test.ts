@@ -33,11 +33,12 @@ describe("old log files", () => {
       expect(rawFromOldInches(inches)?.adc).toBe(adc);
     }
     expect(rawFromOldInches(21)).toBeNull(); // above the curve's asymptote
-    expect(rawFromOldInches(-1000)).toBeNull(); // below raw 1
+    expect(rawFromOldInches(-1000)).toBeNull();
+    expect(rawFromOldInches(-4894.63)).toBeNull(); // raw 1: the sensor losing contact
   });
 
   it("recovers every raw value exactly where the log's two decimals can tell them apart", () => {
-    for (let adc = 1; adc <= 700; adc++) {
+    for (let adc = 180; adc <= 700; adc++) {
       const logged = Number(inchesFromAdc(adc, OLD_CALIBRATION).toFixed(2));
       expect(rawFromOldInches(logged)?.adc).toBe(adc);
     }
@@ -111,5 +112,25 @@ describe("storing imported readings", () => {
     expect(series.t).toEqual([from.getTime() / 1000, Date.parse("2026-11-12T04:42:00.000Z") / 1000]);
     expect(series.avg[0]).toBeCloseTo(inchesFromAdc(244, OLD_CALIBRATION), 6);
     expect(series.avg[1]).toBeCloseTo((957 * 40) / 1023, 6);
+  });
+
+  it("keeps hourly totals in step, and splits an hour that a calibration changes inside", async () => {
+    const hours = () => db.select().from(schema.readingsHour).orderBy(schema.readingsHour.bucket);
+    // The readings stored above: three in 2018, and one either side of 04:42 on 2026-11-12.
+    expect((await hours()).map((h) => [h.n, h.sumAdc, h.minAdc, h.maxAdc])).toEqual([
+      [3, 739, 244, 250],
+      [2, 1201, 244, 957],
+    ]);
+
+    // A span wide enough for hour-long buckets.
+    const from = new Date("2026-11-01T00:00:00.000Z");
+    const series = await chartSeries(db, deviceId, from, new Date("2026-12-01T00:00:00.000Z"), 100);
+    expect(series.bucketSeconds % 3600).toBe(0);
+    expect(series.avg).toHaveLength(2);
+    expect(series.avg[0]).toBeCloseTo(inchesFromAdc(244, OLD_CALIBRATION), 6);
+    expect(series.avg[1]).toBeCloseTo((957 * 40) / 1023, 6);
+
+    await db.delete(schema.readingsMinute);
+    expect(await hours()).toEqual([]);
   });
 });

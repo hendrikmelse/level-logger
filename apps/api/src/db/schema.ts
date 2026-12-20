@@ -61,3 +61,37 @@ export const readingsMinute = pgTable(
   },
   (t) => [primaryKey({ columns: [t.deviceId, t.bucket] })],
 );
+
+/**
+ * Per-ten-minute and per-hour totals, so wide chart spans stay cheap. The database keeps them itself:
+ * triggers on `readings_minute` (migrations 0002 and 0003) recompute any that its minutes change.
+ */
+export const readingsHour = pgTable(
+  "readings_hour",
+  {
+    deviceId: integer()
+      .notNull()
+      .references(() => devices.id),
+    bucket: timestamp({ withTimezone: true }).notNull(),
+    n: integer().notNull(),
+    sumAdc: bigint({ mode: "number" }).notNull(),
+    minAdc: integer().notNull(),
+    maxAdc: integer().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.deviceId, t.bucket] })],
+);
+
+export const readingsTenMinute = pgTable(
+  "readings_ten_minute",
+  {
+    deviceId: integer()
+      .notNull()
+      .references(() => devices.id),
+    bucket: timestamp({ withTimezone: true }).notNull(),
+    n: integer().notNull(),
+    sumAdc: bigint({ mode: "number" }).notNull(),
+    minAdc: integer().notNull(),
+    maxAdc: integer().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.deviceId, t.bucket] })],
+);

@@ -33,7 +33,7 @@ export async function buildApp({
   production = false,
   staticDir,
   now = () => new Date(),
-  readRateLimit = 120,
+  readRateLimit = 300,
   ingestRateLimit = 120,
 }: AppOptions) {
   // A batch is at most about 10,000 samples, well under the default 1 MB body limit.
