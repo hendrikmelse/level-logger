@@ -60,7 +60,7 @@ npm run import-old -w @level-logger/api -- parse <dir with the files> old-readin
 npm run import-old -w @level-logger/api -- load old-readings.csv --device 1               # stores them, skipping anything at or after the device's earliest reading
 ```
 
-`load` runs as one transaction and is safe to repeat. Heights that would need a raw value under 180 (below about -6 in) are sensor faults and are skipped. The conversion is exact up to a raw value of about 700 (13.9 in); above that the log's two decimals can be one raw count off. The old logger only wrote a line when the level moved by 0.2 in or more, or after 60 quiet seconds, so the imported history is sparse. The calibration that goes with it must be added separately (`calibrate-reciprocal`, as above).
+`load` runs as one transaction and is safe to repeat. Sensor faults (the sensor out of the water reads raw 1 to a few, thousands of inches below zero) are kept; the chart leaves them off its scale. The conversion is exact up to a raw value of about 700 (13.9 in); above that the log's two decimals can be one raw count off. The old logger only wrote a line when the level moved by 0.2 in or more, or after 60 quiet seconds, so the imported history is sparse. The calibration that goes with it must be added separately (`calibrate-reciprocal`, as above).
 
 ## Ingest API
 

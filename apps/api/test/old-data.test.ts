@@ -34,7 +34,8 @@ describe("old log files", () => {
     }
     expect(rawFromOldInches(21)).toBeNull(); // above the curve's asymptote
     expect(rawFromOldInches(-1000)).toBeNull();
-    expect(rawFromOldInches(-4894.63)).toBeNull(); // raw 1: the sensor losing contact
+    expect(rawFromOldInches(-4894.63)?.adc).toBe(1); // the sensor losing contact: kept, not water
+    expect(rawFromOldInches(-1.0e9)).toBeNull();
   });
 
   it("recovers every raw value exactly where the log's two decimals can tell them apart", () => {
