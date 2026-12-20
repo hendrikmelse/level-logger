@@ -68,7 +68,7 @@ cd /srv/level-logger && export IMAGE="$(cat current-image)"
 gunzip old-readings.csv.gz
 docker compose run --rm --no-deps -v "$PWD/old-readings.csv:/data/old.csv:ro" api node apps/api/dist/import-old.js load /data/old.csv --device 1
 docker compose run --rm --no-deps api node apps/api/dist/device.js calibrate-reciprocal 1 20.916 -4915.548 --from 2018-08-08T08:00Z --note "old Arduino, 10-bit"
-docker compose run --rm --no-deps api node apps/api/dist/device.js calibrate 1 0 0 1023 40 --from 2026-11-12T04:42Z --note "ESP32-C3 placeholder (12-bit; needs real points)"
+docker compose run --rm --no-deps api node apps/api/dist/device.js calibrate-reciprocal 1 20.916 -19676.6 --from 2026-11-12T04:42Z --note "ESP32-C3: old Arduino curve scaled to 12 bits (not yet measured)"
 ```
 
 Take a dump first (`/srv/postgres/backup.sh`, or a `pg_dump` of `level_logger`). The calibration starts a little before the first reading, because a chart bucket converts with the calibration in force at its start.

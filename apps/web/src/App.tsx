@@ -1,8 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { ChartSeries } from "@level-logger/shared";
 import { fetchChart, fetchCurrent, fetchDevices } from "./api";
+import { joinSeries } from "./gaps";
 import { LevelChart } from "./LevelChart";
-import { fetchWindow, formatDuration, rangeFor, viewOf, type Range, type View } from "./view";
+import { blocksFor, BLOCK_BUCKETS, formatDuration, rangeFor, viewOf, type Range, type View } from "./view";
 
 const PRESETS = [
   { count: 1, unit: "hr", name: "1 hour", seconds: 3600 },
@@ -52,7 +54,8 @@ function formatAge(seconds: number): string {
 function formatBucket(seconds: number): string {
   if (seconds < 60) return `${seconds} s`;
   if (seconds < 3600) return `${Math.round(seconds / 60)} min`;
-  return `${Number((seconds / 3600).toFixed(1))} h`;
+  if (seconds < 2 * 86_400) return `${Number((seconds / 3600).toFixed(1))} h`;
+  return `${Number((seconds / 86_400).toFixed(1))} days`;
 }
 
 export function App() {
@@ -79,6 +82,52 @@ const STALE_SECONDS = 300;
 
 /** How often the chart is refetched even though no new reading has arrived. */
 const IDLE_REFRESH_MS = 5 * 60_000;
+
+/** How long a finished block of history is reused. Not forever: a late batch or a new calibration can change it. */
+const BLOCK_REUSE_MS = 10 * 60_000;
+
+/**
+ * The history behind a view, fetched in blocks that are kept and reused. Until all of a view's blocks
+ * have arrived, the previous data stays up (`isPlaceholder`).
+ */
+function useHistory(id: number, range: Range, maxAhead: number) {
+  const client = useQueryClient();
+  const now = nowSeconds();
+  const blocks = blocksFor(viewOf(range, now, maxAhead), now);
+  const results = useQueries({
+    queries: blocks.map((b) => {
+      // The block still being filled is the only one that needs watching.
+      const open = b.to > now;
+      return {
+        queryKey: ["chart", id, b.bucketSeconds, b.from],
+        queryFn: () => fetchChart(id, b.from, b.to, BLOCK_BUCKETS),
+        staleTime: open ? 0 : BLOCK_REUSE_MS,
+        gcTime: 3 * BLOCK_REUSE_MS,
+        refetchInterval: open ? IDLE_REFRESH_MS : (false as const),
+      };
+    }),
+  });
+  const complete = results.every((r) => r.data);
+  const last = useRef<{ id: number; series: ChartSeries }>(undefined);
+  // Joined again only when a block changes, so the chart is not redrawn for nothing.
+  const version = results.map((r) => r.dataUpdatedAt).join();
+  const joined = useMemo(
+    () => (complete ? joinSeries(results.map((r) => r.data!)) : undefined),
+    [complete, version, id, blocks[0]!.bucketSeconds, blocks[0]!.from],
+  );
+  if (joined) last.current = { id, series: joined };
+  return {
+    data: joined ?? (last.current?.id === id ? last.current.series : undefined),
+    isError: results.some((r) => r.isError),
+    isFetching: results.some((r) => r.isFetching),
+    isPlaceholder: !complete,
+    /** Fetches again the block that the present is in. */
+    refresh: () => {
+      const b = blocks.at(-1)!;
+      if (b.to > nowSeconds()) void client.invalidateQueries({ queryKey: ["chart", id, b.bucketSeconds, b.from] });
+    },
+  };
+}
 
 /** The latest reading, shared by everything that shows it. */
 function useCurrent(id: number) {
@@ -237,26 +286,16 @@ function History({ id }: { id: number }) {
   // The same `now` as the view on screen, not a fresh reading of the clock.
   const move = (next: View) => setRange(rangeFor(next, now, maxAhead));
 
-  // Fetch once panning or zooming pauses. A live range is keyed by its length only and its times
-  // are taken from the clock on every fetch.
+  // Fetch once panning or zooming pauses.
   const settled = useSettled(range, 250);
-  const { data, isError, isFetching, isPlaceholderData, refetch } = useQuery({
-    queryKey: ["chart", id, settled],
-    queryFn: () => {
-      const at = nowSeconds();
-      const w = fetchWindow(viewOf(settled, at, maxAhead), at);
-      return fetchChart(id, w.from, w.to, w.maxPoints);
-    },
-    refetchInterval: settled.kind !== "fixed" ? IDLE_REFRESH_MS : false,
-    placeholderData: (previous) => previous,
-  });
+  const { data, isError, isFetching, isPlaceholder, refresh } = useHistory(id, settled, maxAhead);
   useNewReading(id, () => {
-    if (settled.kind !== "fixed") void refetch();
+    if (settled.kind !== "fixed") refresh();
   });
 
   // What is on screen is incomplete: the range has moved and its data is still to come. A routine
   // refresh of a range already shown does not count.
-  const loading = !isError && (!data || isPlaceholderData || JSON.stringify(range) !== JSON.stringify(settled));
+  const loading = !isError && (!data || isPlaceholder || JSON.stringify(range) !== JSON.stringify(settled));
   const nothingInView = !data?.t.some((t) => t >= view.from && t <= view.to);
 
   return (

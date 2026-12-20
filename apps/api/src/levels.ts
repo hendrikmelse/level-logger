@@ -33,7 +33,8 @@ type BucketRow = { t: string; period: number; first: string; n: string; sum: str
 
 /**
  * Levels between `from` and `to` in at most about `maxPoints` buckets. Short spans read the raw
- * readings; once the buckets would be a minute or wider the per-minute totals are used instead.
+ * readings; once the buckets would be a minute or wider totals are used instead: per minute, from ten
+ * minutes up per ten minutes, and from an hour up per hour.
  * A bucket that a new calibration starts inside is split there, so that every point is converted with
  * the calibration its readings were taken under; the later part is placed at the moment of the change.
  */
@@ -48,8 +49,9 @@ export async function chartSeries(
   const wanted = Math.max(1, Math.ceil(spanSeconds / maxPoints));
   // Raw readings come about once a second, so a one-second bucket is the finest there is. From a
   // minute up, whole minutes are the unit the totals are kept in.
-  const useMinutes = wanted >= 60;
-  const bucketSeconds = useMinutes ? Math.ceil(wanted / 60) * 60 : wanted;
+  const useTotals = wanted >= 60;
+  const unit = wanted >= 3600 ? 3600 : wanted >= 600 ? 600 : useTotals ? 60 : 1;
+  const bucketSeconds = Math.ceil(wanted / unit) * unit;
 
   const history = await calibrationHistory(db, deviceId);
   // How many calibration changes a row is past: groups the two sides of a change separately.
@@ -62,13 +64,30 @@ export async function chartSeries(
           sql` + `,
         );
 
-  const result = useMinutes
+  const range = sql`device_id = ${deviceId} and bucket >= ${from.toISOString()} and bucket < ${to.toISOString()}`;
+  let totals = sql`select * from readings_minute where ${range}`;
+  if (unit >= 600) {
+    const table = unit === 3600 ? sql`readings_hour` : sql`readings_ten_minute`;
+    // A total that a calibration changes inside cannot be split, so those stretches are read by the minute.
+    const unitMs = unit * 1000;
+    const split = [...new Set(changes.map((at) => Math.floor(Date.parse(at) / unitMs) * unitMs))];
+    const inside = (ms: number) =>
+      sql`(bucket >= ${new Date(ms).toISOString()}::timestamptz and bucket < ${new Date(ms + unitMs).toISOString()}::timestamptz)`;
+    const anySplit = sql.join(split.map(inside), sql` or `);
+    totals =
+      split.length === 0
+        ? sql`select * from ${table} where ${range}`
+        : sql`select * from ${table} where ${range} and not (${anySplit})
+              union all
+              select * from readings_minute where ${range} and (${anySplit})`;
+  }
+
+  const result = useTotals
     ? await db.execute<BucketRow>(sql`
         select floor(extract(epoch from bucket) / ${bucketSeconds})::bigint * ${bucketSeconds} as t,
                ${period(sql`bucket`)} as period, min(extract(epoch from bucket)) as first,
                sum(n) as n, sum(sum_adc) as sum, min(min_adc) as min, max(max_adc) as max
-        from readings_minute
-        where device_id = ${deviceId} and bucket >= ${from.toISOString()} and bucket < ${to.toISOString()}
+        from (${totals}) as totals
         group by 1, 2 order by 1, 2`)
     : await db.execute<BucketRow>(sql`
         select floor(extract(epoch from ts) / ${bucketSeconds})::bigint * ${bucketSeconds} as t,
