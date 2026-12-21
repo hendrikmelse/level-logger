@@ -37,6 +37,7 @@ type BucketRow = { t: string; period: number; first: string; n: string; sum: str
  * minutes up per ten minutes, and from an hour up per hour.
  * A bucket that a new calibration starts inside is split there, so that every point is converted with
  * the calibration its readings were taken under; the later part is placed at the moment of the change.
+ * With `raw`, the values are the device's raw readings instead: no calibration applies, so nothing is split.
  */
 export async function chartSeries(
   db: Db,
@@ -44,6 +45,7 @@ export async function chartSeries(
   from: Date,
   to: Date,
   maxPoints: number,
+  raw = false,
 ): Promise<ChartSeries> {
   const spanSeconds = Math.max(1, (to.getTime() - from.getTime()) / 1000);
   const wanted = Math.max(1, Math.ceil(spanSeconds / maxPoints));
@@ -55,7 +57,7 @@ export async function chartSeries(
 
   const history = await calibrationHistory(db, deviceId);
   // How many calibration changes a row is past: groups the two sides of a change separately.
-  const changes = history.slice(1).map((p) => p.effectiveFrom.toISOString());
+  const changes = (raw ? [] : history.slice(1)).map((p) => p.effectiveFrom.toISOString());
   const period = (column: SQL) =>
     changes.length === 0
       ? sql`0`
@@ -101,6 +103,13 @@ export async function chartSeries(
 
   const series: ChartSeries = { bucketSeconds, t: [], avg: [], min: [], max: [] };
   for (const r of rows) {
+    if (raw) {
+      series.t.push(Number(r.t));
+      series.avg.push(Number(r.sum) / Number(r.n));
+      series.min.push(Number(r.min));
+      series.max.push(Number(r.max));
+      continue;
+    }
     const changedAt = history[Number(r.period)]?.effectiveFrom.getTime() ?? 0;
     const t = Math.max(Number(r.t), Math.floor(changedAt / 1000));
     // The first reading (or minute) of the group says which calibration the whole group is under.

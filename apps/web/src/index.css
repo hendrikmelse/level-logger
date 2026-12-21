@@ -270,6 +270,38 @@ button {
   justify-self: center;
 }
 
+/* A small two-way switch, above the age of the latest reading. */
+.current-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.unit-toggle {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.unit-toggle button {
+  min-width: 0;
+  border: 0;
+  border-radius: 0;
+  padding: 2px 10px;
+  font-size: 0.8125rem;
+  background: none;
+  color: var(--muted);
+}
+
+.unit-toggle button[aria-pressed="true"] {
+  background: var(--band);
+  color: var(--accent);
+  font-weight: 600;
+  cursor: default;
+}
+
 .period {
   grid-column: 3;
   justify-self: end;
@@ -479,6 +511,11 @@ button {
 
   .current .unit {
     font-size: 1.125rem;
+  }
+
+  .current-side {
+    align-items: flex-start;
+    gap: 4px;
   }
 
   .current h2 {

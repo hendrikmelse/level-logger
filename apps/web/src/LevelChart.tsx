@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import uPlot from "uplot";
 import type { ChartSeries } from "@level-logger/shared";
+import type { Unit } from "./api";
 import { toPlotData, isolatedPoints, type PlotData } from "./gaps";
 import { drawPeriods, tickLabel, tickSpace, TIME_INCREMENTS } from "./timeAxis";
-import { pan, Y_INCREMENTS, yFloor, yLabels, yRange, zoomAt, type View } from "./view";
+import { MIN_RAW_Y_SPAN, pan, Y_INCREMENTS, yFloor, yLabels, yRange, zoomAt, type View } from "./view";
 
 interface Props {
   series: ChartSeries;
+  /** What the series holds: inches, or the device's raw readings. */
+  unit: Unit;
   /** The span shown, so an empty stretch at either end still takes up its place on the axis. */
   view: View;
   /** The present, in epoch seconds, marked on the chart. */
@@ -101,7 +104,7 @@ function drawNow(u: uPlot, now: number, color: string) {
 }
 
 /** The chart: average level as a line, with the min-to-max range shaded behind it. */
-export function LevelChart({ series, view, now, measured, onMaxAhead, onViewChange }: Props) {
+export function LevelChart({ series, unit, view, now, measured, onMaxAhead, onViewChange }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const plot = useRef<uPlot | null>(null);
   const [tip, setTip] = useState<Tip | null>(null);
@@ -111,8 +114,8 @@ export function LevelChart({ series, view, now, measured, onMaxAhead, onViewChan
   const dark = useDarkMode();
 
   // The chart lives across renders; its callbacks read the latest props from here.
-  const latest = useRef({ series, view, now, onMaxAhead, onViewChange });
-  latest.current = { series, view, now, onMaxAhead, onViewChange };
+  const latest = useRef({ series, unit, view, now, onMaxAhead, onViewChange });
+  latest.current = { series, unit, view, now, onMaxAhead, onViewChange };
   const wasMeasured = useRef(measured);
   // Lights the right edge briefly; set up with the chart.
   const bump = useRef(() => {});
@@ -146,7 +149,9 @@ export function LevelChart({ series, view, now, measured, onMaxAhead, onViewChan
             // from the buckets that are not far below the rest.
             range: (u) => {
               const [, avg, lo, hi] = u.data as PlotData;
-              const floor = yFloor(avg);
+              // Raw readings are all real values, so every one is kept in the scale; only inches have faults to leave off.
+              const raw = unit === "raw";
+              const floor = raw ? -Infinity : yFloor(avg);
               let min = Infinity;
               let max = -Infinity;
               avg.forEach((a, i) => {
@@ -155,7 +160,8 @@ export function LevelChart({ series, view, now, measured, onMaxAhead, onViewChan
                 min = Math.min(min, Math.max(lo[i] ?? a, floor));
                 max = Math.max(max, hi[i] ?? a);
               });
-              return min > max ? yRange(null, null) : yRange(min, max);
+              const minSpan = raw ? MIN_RAW_Y_SPAN : undefined;
+              return min > max ? yRange(null, null, minSpan) : yRange(min, max, minSpan);
             },
           },
         },
@@ -210,7 +216,7 @@ export function LevelChart({ series, view, now, measured, onMaxAhead, onViewChan
             align: 1,
             alignTo: 2,
             gap: 5,
-            label: "inches",
+            label: unit === "raw" ? "ADC" : "inches",
             labelSize: 20,
             labelFont: '12px system-ui, -apple-system, "Segoe UI", sans-serif',
             incrs: Y_INCREMENTS,
@@ -393,8 +399,9 @@ export function LevelChart({ series, view, now, measured, onMaxAhead, onViewChan
       plot.current = null;
       setTip(null);
     };
-    // Rebuilt only when the theme changes, because the colours are drawn into the canvas.
-  }, [dark]);
+    // Rebuilt when the theme or the unit changes: the colours are drawn into the canvas, and the scale
+    // and axis label belong to the unit.
+  }, [dark, unit]);
 
   useEffect(() => {
     plot.current?.setData(toPlotData(series));
@@ -453,6 +460,9 @@ export function LevelChart({ series, view, now, measured, onMaxAhead, onViewChan
     onViewChange(next);
   };
 
+  // Raw readings are counts, so a bucket's average needs fewer decimals than inches do.
+  const digits = unit === "raw" ? 1 : 2;
+
   return (
     <div className="chart">
       <div
@@ -469,9 +479,11 @@ export function LevelChart({ series, view, now, measured, onMaxAhead, onViewChan
       {tip && (
         <div className={tip.flip ? "tip flip" : "tip"} style={{ left: tip.left }}>
           <div className="muted">{tip.time}</div>
-          <strong>{tip.avg.toFixed(2)} in</strong>
+          <strong>
+            {tip.avg.toFixed(digits)} {unit === "raw" ? "ADC" : "in"}
+          </strong>
           <div className="muted">
-            {tip.min.toFixed(2)} – {tip.max.toFixed(2)}
+            {tip.min.toFixed(digits)} – {tip.max.toFixed(digits)}
           </div>
         </div>
       )}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blocksFor, formatDuration, MIN_SPAN, MIN_Y_SPAN, pan, rangeFor, Y_INCREMENTS, yFloor, yLabels, viewOf, yRange, zoomAt } from "./view";
+import { blocksFor, formatDuration, MIN_RAW_Y_SPAN, MIN_SPAN, MIN_Y_SPAN, pan, rangeFor, Y_INCREMENTS, yFloor, yLabels, viewOf, yRange, zoomAt } from "./view";
 
 describe("zooming and panning", () => {
   it("keeps the anchor in place when zooming", () => {
@@ -61,6 +61,11 @@ describe("yRange", () => {
     const [low, high] = yRange(38.4, 38.6);
     expect(high - low).toBeCloseTo(MIN_Y_SPAN);
     expect((low + high) / 2).toBeCloseTo(38.5);
+  });
+
+  it("takes a wider minimum span for raw readings", () => {
+    const [low, high] = yRange(950, 951, MIN_RAW_Y_SPAN);
+    expect(high - low).toBeCloseTo(MIN_RAW_Y_SPAN);
   });
 
   it("does not go below zero for non-negative data", () => {
