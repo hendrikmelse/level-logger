@@ -19,6 +19,8 @@ export const MIN_SPAN = 60;
 export const MAX_SPAN = 10 * 365 * 86_400;
 /** The y axis never covers less than this, so sensor noise on a still pit does not fill the chart. */
 export const MIN_Y_SPAN = 2;
+/** The same, for raw readings, whose noise on a still pit is a few counts. */
+export const MIN_RAW_Y_SPAN = 20;
 /** Buckets across the visible span. */
 const POINTS = 800;
 
@@ -89,9 +91,25 @@ export function blocksFor(view: View, now: number): Block[] {
   });
 }
 
-export function yRange(dataMin: number | null, dataMax: number | null): [number, number] {
-  if (dataMin == null || dataMax == null) return [0, MIN_Y_SPAN];
-  const span = Math.max((dataMax - dataMin) * 1.15, MIN_Y_SPAN);
+/**
+ * The lowest level the y axis makes room for, given the averages in view. A sensor lifted out of the
+ * pit reads far below zero (thousands of inches), and fitting the axis to that would flatten
+ * everything else. Averages more than half the usual spread (plus 2 in) below the 5th percentile are
+ * left off the scale: the line still runs off the bottom edge, and the tooltip still gives the value.
+ * Only the low side is trimmed, since the sensor's range is bounded above.
+ */
+export function yFloor(averages: ArrayLike<number | null | undefined>): number {
+  const sorted = Array.from(averages)
+    .filter((v): v is number => v != null)
+    .sort((a, b) => a - b);
+  if (sorted.length === 0) return -Infinity;
+  const at = (q: number) => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))]!;
+  return at(0.05) - 0.5 * (at(0.95) - at(0.05)) - 2;
+}
+
+export function yRange(dataMin: number | null, dataMax: number | null, minSpan = MIN_Y_SPAN): [number, number] {
+  if (dataMin == null || dataMax == null) return [0, minSpan];
+  const span = Math.max((dataMax - dataMin) * 1.15, minSpan);
   let low = (dataMin + dataMax) / 2 - span / 2;
   // A level cannot sensibly sit below zero unless the readings themselves do.
   if (dataMin >= 0) low = Math.max(0, low);

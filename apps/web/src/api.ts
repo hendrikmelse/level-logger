@@ -8,5 +8,7 @@ async function get<T>(path: string): Promise<T> {
 
 export const fetchDevices = () => get<DeviceInfo[]>("/devices");
 export const fetchCurrent = (id: number) => get<CurrentLevel>(`/devices/${id}/current`);
-export const fetchChart = (id: number, from: number, to: number, maxPoints: number) =>
-  get<ChartSeries>(`/devices/${id}/chart?from=${from}&to=${to}&maxPoints=${maxPoints}`);
+export type Unit = "inches" | "raw";
+
+export const fetchChart = (id: number, from: number, to: number, maxPoints: number, unit: Unit = "inches") =>
+  get<ChartSeries>(`/devices/${id}/chart?from=${from}&to=${to}&maxPoints=${maxPoints}&unit=${unit}`);

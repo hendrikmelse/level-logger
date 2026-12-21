@@ -25,6 +25,8 @@ const chartQuery = z.object({
   from: z.coerce.number().int(),
   to: z.coerce.number().int(),
   maxPoints: z.coerce.number().int().min(10).max(5000).default(800),
+  // "raw" gives the device's raw readings instead of inches.
+  unit: z.enum(["inches", "raw"]).default("inches"),
 });
 
 export async function levelRoutes(app: FastifyInstance, { db, now, readRateLimit, ingestRateLimit }: LevelRoutesOptions) {
@@ -46,9 +48,9 @@ export async function levelRoutes(app: FastifyInstance, { db, now, readRateLimit
     const params = deviceParams.safeParse(req.params);
     const query = chartQuery.safeParse(req.query);
     if (!params.success || !query.success) return reply.code(400).send({ error: "Invalid parameters" });
-    const { from, to, maxPoints } = query.data;
+    const { from, to, maxPoints, unit } = query.data;
     if (to <= from) return reply.code(400).send({ error: "`to` must be after `from`" });
-    return chartSeries(db, params.data.id, new Date(from * 1000), new Date(to * 1000), maxPoints);
+    return chartSeries(db, params.data.id, new Date(from * 1000), new Date(to * 1000), maxPoints, unit === "raw");
   });
 
   app.post(

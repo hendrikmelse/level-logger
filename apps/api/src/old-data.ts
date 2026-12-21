@@ -12,10 +12,11 @@ export const OLD_MAX_ADC = 1023;
 const MAX_LOG_ERROR_INCHES = 0.006;
 
 /**
- * Raw values below this (about -6.4 in) are the sensor losing contact, not water: the curve runs off to
- * thousands of inches below zero as raw nears 0. The real logs had 81 such readings in 13.7 million.
+ * The lowest raw value that gives a height at all (raw 0 would divide by zero). Readings near it are the
+ * sensor losing contact, not water: the curve runs off to thousands of inches below zero. They are kept
+ * (81 of the 13.7 million real readings) and the chart leaves them off its scale.
  */
-export const OLD_MIN_ADC = 180;
+export const OLD_MIN_ADC = 1;
 
 /** The RTC kept fixed local standard time (Seattle, PST), with no daylight saving. */
 export const OLD_UTC_OFFSET_HOURS = -8;
@@ -52,7 +53,7 @@ export function oldTimestamp(
 /**
  * The raw reading behind a logged height. The log rounds heights to two decimals, so this is the whole
  * number whose conversion lands closest; `error` is how far (inches) that conversion is from the logged
- * value. Null if no valid raw reading (`OLD_MIN_ADC` to 1023) could have produced it.
+ * value. Null if no valid raw reading (1 to 1023) could have produced it.
  */
 export function rawFromOldInches(inches: number): { adc: number; error: number } | null {
   const exact = adcFromInches(inches, OLD_CALIBRATION);

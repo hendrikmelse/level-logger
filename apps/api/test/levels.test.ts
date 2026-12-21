@@ -101,6 +101,18 @@ describe("reading the levels", () => {
     expect(series.t).toEqual([from + 58, from + 59, from + 60]);
   });
 
+  it("gives raw values when asked", async () => {
+    const from = Date.parse("2026-01-01T12:00:00Z") / 1000;
+    const url = (unit: string) => `/devices/${deviceId}/chart?from=${from}&to=${from + 120}&maxPoints=120&unit=${unit}`;
+    const inches = (await app.inject({ method: "GET", url: url("inches") })).json();
+    const raw = (await app.inject({ method: "GET", url: url("raw") })).json();
+    expect(raw.t).toEqual(inches.t);
+    // Raw readings are whole counts; the default calibration maps 0-1023 to 0-40 in.
+    expect(raw.avg.every((v: number) => Number.isInteger(v))).toBe(true);
+    expect(raw.avg).not.toEqual(inches.avg);
+    expect((await app.inject({ method: "GET", url: url("bogus") })).statusCode).toBe(400);
+  });
+
   it("uses the per-minute totals for a long span", async () => {
     const from = Date.parse("2026-01-01T12:00:00Z") / 1000;
     const res = await app.inject({ method: "GET", url: `/devices/${deviceId}/chart?from=${from}&to=${from + 3600}&maxPoints=10` });
